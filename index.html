@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#18181b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Výdejky Eika" />
+  <title>Výdejky Eika – Sklad 004 Brno</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- html2canvas & jsPDF for true PDF export with Czech diacritics -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f4f4f5;
+      color: #18181b;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-touch {
+      min-height: 48px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      font-weight: 700;
+      border-radius: 0.75rem;
+      transition: transform 0.08s ease, opacity 0.15s ease, background-color 0.15s ease;
+    }
+    .btn-touch:active {
+      transform: scale(0.98);
+    }
+    input, select, textarea {
+      font-size: 16px !important; /* Prevents iOS/Android auto-zoom */
+    }
+    /* Custom scrollbar for clean look */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #a1a1aa; border-radius: 999px; }
+
+    /* Offscreen PDF A4 Template */
+    #pdf-render-container {
+      position: fixed;
+      left: -10000px;
+      top: 0;
+      width: 794px; /* A4 width at ~96dpi */
+      background: #ffffff;
+      color: #000000;
+      padding: 28px 32px;
+      font-family: 'Inter', Arial, sans-serif;
+      box-sizing: border-box;
+      z-index: -1;
+    }
+    #pdf-render-container table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    #pdf-render-container th {
+      border-top: 2px solid #000;
+      border-bottom: 1.5px solid #000;
+      padding: 6px 4px;
+      font-size: 11px;
+      text-align: left;
+      font-weight: 700;
+    }
+    #pdf-render-container td {
+      border-bottom: 1px solid #d4d4d8;
+      padding: 6px 4px;
+      font-size: 11px;
+      vertical-align: top;
+    }
+    #pdf-render-container tr.total-row td {
+      border-top: 2px solid #000;
+      border-bottom: 2px solid #000;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 8px 4px;
+      background: #f4f4f5;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-24">
+
+  <!-- Main Single-Column Mobile Container -->
+  <div class="w-full max-w-[540px] mx-auto min-h-screen bg-white shadow-sm flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-[#18181b] text-white px-4 py-3.5 sticky top-0 z-30 shadow-md">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <!-- Stylized Eika Logo -->
+          <div class="bg-[#c81e1e] rounded-lg px-2 py-1 border-2 border-white/90 shadow-inner flex items-center justify-center">
+            <svg width="56" height="24" viewBox="0 0 120 50" xmlns="http://www.w3.org/2000/svg" aria-label="Eika logo">
+              <path d="M6,10 C35,2 85,2 114,10 C116,20 116,30 114,40 C85,48 35,48 6,40 C4,30 4,20 6,10 Z" fill="#18181b" stroke="#c81e1e" stroke-width="5"/>
+              <text x="60" y="34" text-anchor="middle" fill="#ffffff" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="28" letter-spacing="1">Eika</text>
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-lg font-extrabold leading-tight tracking-tight">Výdejky Eika</h1>
+            <p class="text-xs text-zinc-300 font-medium">Sklad 004 – Brno – Hutní</p>
+          </div>
+        </div>
+        <button id="btn-header-new" class="bg-[#c81e1e] hover:bg-red-700 text-white text-xs font-bold px-3 py-2 rounded-lg min-h-[40px]">
+          + Nový
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 p-3.5 space-y-4">
+
+      <!-- Toast Notification Area -->
+      <div id="toast-box" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-[480px] bg-[#18181b] text-white px-4 py-3 rounded-xl shadow-xl font-semibold text-sm text-center border border-zinc-700"></div>
+
+      <!-- Loading Overlay (OCR / PDF) -->
+      <div id="loading-overlay" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl p-6 max-w-xs w-full text-center shadow-2xl space-y-3">
+          <div class="w-10 h-10 border-4 border-zinc-200 border-t-[#c81e1e] rounded-full animate-spin mx-auto"></div>
+          <p id="loading-text" class="font-bold text-zinc-900">Zpracovávám...</p>
+          <p class="text-xs text-zinc-500">Prosím chvilku vyčkejte.</p>
+        </div>
+      </div>
+
+      <!-- Custom Confirm Modal (no window.confirm) -->
+      <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl p-5 max-w-sm w-full shadow-2xl space-y-4">
+          <h3 id="confirm-title" class="text-lg font-extrabold text-zinc-900">Opravdu smazat?</h3>
+          <p id="confirm-msg" class="text-sm text-zinc-600">Tuto akci nelze vrátit zpět.</p>
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <button id="confirm-cancel" class="btn-touch bg-zinc-100 hover:bg-zinc-200 text-zinc-900 border border-zinc-300">Zrušit</button>
+            <button id="confirm-ok" class="btn-touch bg-[#c81e1e] hover:bg-red-700 text-white">Smazat</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTION: NEW DOCUMENT / CREATE PANEL -->
+      <section id="create-panel" class="bg-zinc-50 border border-zinc-200 rounded-2xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-extrabold uppercase tracking-wider text-zinc-700">Založení dokladu</h2>
+          <span id="draft-indicator" class="hidden text-xs font-bold bg-[#fef3c7] text-[#92400e] px-2.5 py-0.5 rounded-full">Rozepsáno</span>
+        </div>
+
+        <!-- Doc Type Switch -->
+        <div class="grid grid-cols-2 gap-2 bg-zinc-200/80 p-1 rounded-xl">
+          <button type="button" id="type-vydejka" class="btn-touch text-xs sm:text-sm rounded-lg bg-[#18181b] text-white shadow">
+            Objednávka → výdejka
+          </button>
+          <button type="button" id="type-inventura" class="btn-touch text-xs sm:text-sm rounded-lg text-zinc-700 hover:bg-zinc-300/60">
+            Zápis → inventura
+          </button>
+        </div>
+
+        <!-- 3 Big Action Buttons -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <label class="btn-touch bg-[#c81e1e] hover:bg-red-700 text-white cursor-pointer w-full">
+            <span>📷</span> Vyfotit
+            <input id="input-camera" type="file" accept="image/*" capture="environment" class="hidden" />
+          </label>
+          <label class="btn-touch bg-[#18181b] hover:bg-zinc-800 text-white cursor-pointer w-full">
+            <span>🖼️</span> Z galerie
+            <input id="input-gallery" type="file" accept="image/*" class="hidden" />
+          </label>
+          <button type="button" id="btn-manual" class="btn-touch bg-white hover:bg-zinc-100 text-zinc-900 border-2 border-zinc-300 w-full">
+            <span>✏️</span> Zadat ručně
+          </button>
+        </div>
+      </section>
+
+      <!-- SECTION: EDITOR FORM (shown when creating/editing a draft) -->
+      <section id="editor-section" class="hidden bg-white border-2 border-[#18181b] rounded-2xl p-3.5 space-y-4 shadow-md">
+        <div class="flex items-center justify-between border-b border-zinc-200 pb-2.5">
+          <div>
+            <h2 id="editor-title" class="text-base font-extrabold text-zinc-900">Nová výdejka</h2>
+            <p class="text-xs text-zinc-500">Změny se ukládají průběžně, aby se nic neztratilo.</p>
+          </div>
+          <span id="editor-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-zinc-100 text-zinc-800">Výdejka</span>
+        </div>
+
+        <!-- Photo Preview + AI Warning if photo loaded -->
+        <div id="photo-preview-box" class="hidden space-y-2">
+          <img id="photo-preview-img" alt="Náhled fotky dokladu" class="w-full max-h-60 object-contain rounded-xl border border-zinc-300 bg-zinc-100" />
+          <div class="bg-[#fef3c7] border border-amber-300 text-[#92400e] rounded-xl p-3 text-xs font-medium space-y-1">
+            <p class="font-bold">⚠️ Kontrola před uložením:</p>
+            <p id="ai-warning-text">Nic nedomýšlej. Nečitelné nebo chybějící údaje nech prázdné a zkontroluj je podle fotky před kliknutím na Uložit.</p>
+          </div>
+        </div>
+
+        <!-- Header Fields: VÝDEJKA -->
+        <div id="fields-vydejka" class="space-y-3">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-bold text-zinc-700 mb-1">Číslo papírku</label>
+              <input id="v-cislo" type="text" placeholder="např. A1 * 020782" class="w-full border border-zinc-300 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#18181b]" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-zinc-700 mb-1">Datum</label>
+              <input id="v-datum" type="date" class="w-full border border-zinc-300 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#18181b]" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-zinc-700 mb-1">Odběratel <span class="font-normal text-zinc-400">(prázdné → použije se číslo papírku)</span></label>
+            <input id="v-odberatel" type="text" placeholder="Název firmy nebo jméno" class="w-full border border-zinc-300 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#18181b]" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-zinc-700 mb-1">Adresa</label>
+            <input id="v-adresa" type="text" placeholder="Ulice, město" class="w-full border border-zinc-300 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#18181b]" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-bold text-zinc-700 mb-1">Objednal</label>
+              <input id="v-objednal" type="text" placeholder="Jméno" class="w-full border border-zinc-300 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#18181b]" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-zinc-700 mb-1">Telefon</label>
+              <input id="v-telefon" type="tel" placeholder="+420 ..." class="w-full border border-zinc-300 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#18181b]" />
+            </div>
+          </div>
+
+          <!-- Quick Naming Rules Cheat Sheet -->
+          <details class="bg-zinc-50 border border-zinc-200 rounded-xl p-2.5 text-xs text-zinc-700">
+            <summary class="font-bold cursor-pointer select-none">Pravidla názvů materiálu (výdejky)</summary>
+            <ul class="list-disc pl-4 mt-1.5 space-y-1 text-zinc-600">
+              <li>Obdélníkové rozměry (40x5, 60/16) = <strong>Tyč plochá</strong> (nepsat HR).</li>
+              <li><strong>HR</strong> (hranol) jen u čtvercových rozměrů (40x40).</li>
+              <li><strong>J</strong> = Jackel, <strong>Roxor</strong> = Betonářská ocel.</li>
+              <li><strong>Kari síť</strong>: síla drátu jako první číslo (např. 6/100/100).</li>
+              <li><strong>Jakost</strong> do závorky za název, např. (11523).</li>
+            </ul>
+          </details>
+        </div>
+
+        <!-- Header Fields: INVENTURA -->
+        <div id="fields-inventura" class="hidden space-y-3">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-bold text-zinc-700 mb-1">Číslo inventury</label>
+              <input id="i-cislo" type="number" min="1" class="w-full border border-zinc-300 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#18181b] font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-zinc-700 mb-1">Datum</label>
+              <input id="i-datum" type="date" class="w-full border border-zinc-300 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#18181b]" />
+            </div>
+          </div>
+          <div class="bg-zinc-50 border border-zinc-200 rounded-xl p-2.5 text-xs text-zinc-600">
+            <strong>Zápis:</strong> 1 ks = 6 m. Zbytek m podporuje více hodnot oddělených pomlčkou, mezerou nebo <code>+</code> (např. <code>1,2 - 0,8 + 2.5</code> se sečte).
+          </div>
+        </div>
+
+        <!-- Items List Container -->
+        <div id="items-container" class="space-y-3"></div>
+
+        <!-- Green Add Item Button -->
+        <button type="button" id="btn-add-item" class="btn-touch w-full bg-[#15803d] hover:bg-green-800 text-white text-sm shadow">
+          + Přidat další položku
+        </button>
+
+        <!-- Live Totals -->
+        <div class="bg-zinc-100 border border-zinc-300 rounded-xl p-3 flex items-center justify-between">
+          <span class="text-sm font-bold text-zinc-700">Celkem</span>
+          <span id="editor-totals" class="text-base font-extrabold text-zinc-900">0,00 m</span>
+        </div>
+
+        <!-- Save / Discard Buttons -->
+        <div class="grid grid-cols-2 gap-3 pt-1">
+          <button type="button" id="btn-discard" class="btn-touch bg-white hover:bg-zinc-100 text-zinc-900 border-2 border-zinc-300">
+            Zahodit změny
+          </button>
+          <button type="button" id="btn-save" class="btn-touch bg-[#c81e1e] hover:bg-red-700 text-white shadow">
+            Uložit
+          </button>
+        </div>
+      </section>
+
+      <!-- SECTION: 3 BIG TABS -->
+      <nav class="grid grid-cols-3 gap-2 pt-1" aria-label="Záložky dokladů">
+        <button type="button" data-tab="vydejky" class="tab-btn btn-touch text-sm bg-[#18181b] text-white border border-[#18181b]">
+          Výdejky <span id="count-vydejky" class="text-xs opacity-80">(0)</span>
+        </button>
+        <button type="button" data-tab="hotove" class="tab-btn btn-touch text-sm bg-white text-zinc-800 border border-zinc-300">
+          Hotové <span id="count-hotove" class="text-xs opacity-70">(0)</span>
+        </button>
+        <button type="button" data-tab="inventury" class="tab-btn btn-touch text-sm bg-white text-zinc-800 border border-zinc-300">
+          Inventury <span id="count-inventury" class="text-xs opacity-70">(0)</span>
+        </button>
+      </nav>
+
+      <!-- TAB CONTENT: LISTS -->
+      <section id="tab-content" class="space-y-3">
+        <!-- New Inventory button shown only on Inventury tab -->
+        <div id="inventury-header-action" class="hidden">
+          <button type="button" id="btn-new-inventura" class="btn-touch w-full bg-[#c81e1e] hover:bg-red-700 text-white shadow">
+            + Nová inventura
+          </button>
+        </div>
+
+        <div id="docs-list" class="space-y-3"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Offscreen A4 PDF Template -->
+  <div id="pdf-render-container"></div>
+
+  <script>
+    // =========================================================================
+    // CONSTANTS & STEEL WEIGHT FORMULAS
+    // =========================================================================
+    const STORAGE_KEY_DOCS = 'vydejky_eika_docs_v1';
+    const STORAGE_KEY_DRAFT = 'vydejky_eika_draft_v1';
+    const SKLAD_NAME = '004 – Brno – Hutní';
+
+    const INVENTURA_MATERIALS = [
+      'Tyč plochá válcovaná',
+      'Tyč plochá hlazená',
+      'Profil T',
+      'Kulatina válcovaná',
+      'Kulatina hlazená',
+      'Betonářská ocel',
+      'Ocel čtyřhran'
+    ];
+
+    // Profil T table (eika.cz + norma) kg/m
+    const PROFIL_T_TABLE = {
+      '20x3': 0.88,
+      '25x3.5': 1.29,
+      '30x4': 1.77,
+      '35x4.5': 2.33,
+      '40x5': 2.96,
+      '50x6': 4.44,
+      '60x7': 6.23,
+      '70x8': 8.32,
+      '80x8.5': 10.77,
+      '100x11': 16.4
+    };
+
+    // =========================================================================
+    // APPLICATION STATE
+    // =========================================================================
+    let state = {
+      activeTab: 'vydejky', // 'vydejky' | 'hotove' | 'inventury'
+      createType: 'vydejka', // 'vydejka' | 'inventura'
+      docs: [],
+      draft: null // current editable doc object or null
+    };
+
+    let confirmCallback = null;
+
+    // =========================================================================
+    // UTILITIES
+    // =========================================================================
+    function generateId() {
+      return 'doc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    }
+
+    function todayISO() {
+      const d = new Date();
+      return d.toISOString().split('T')[0];
+    }
+
+    function formatDateCZ(iso) {
+      if (!iso) return '';
+      const parts = iso.split('-');
+      if (parts.length !== 3) return iso;
+      return `${parseInt(parts[2], 10)}. ${parseInt(parts[1], 10)}. ${parts[0]}`;
+    }
+
+    function formatNumCZ(num, decimals = 2) {
+      const n = Number(num);
+      if (isNaN(n)) return '0' + (decimals > 0 ? ',' + '0'.repeat(decimals) : '');
+      return n.toLocaleString('cs-CZ', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      });
+    }
+
+    // Parse single number accepting comma or dot
+    function parseDecimal(val) {
+      if (val === null || val === undefined || val === '') return 0;
+      const cleaned = String(val).trim().replace(',', '.');
+      const num = parseFloat(cleaned);
+      return isNaN(num) ? 0 : num;
+    }
+
+    // Parse "Zbytek m": multiple numbers separated by '-', space, or '+' are SUMMED
+    function parseZbytekSum(str) {
+      if (!str || !String(str).trim()) return 0;
+      const tokens = String(str)
+        .replace(/,/g, '.')
+        .split(/[\s+\-]+/)
+        .map(t => t.trim())
+        .filter(Boolean);
+      let sum = 0;
+      for (const t of tokens) {
+        const val = parseFloat(t);
+        if (!isNaN(val)) sum += val;
+      }
+      return sum;
+    }
+
+    // Parse dimension string into numeric array (e.g. "40x5" -> [40, 5], "20" -> [20])
+    function parseDim(str) {
+      if (!str) return [];
+      const cleaned = String(str).toLowerCase().replace(/,/g, '.').replace(/×/g, 'x').replace(/\//g, 'x');
+      return cleaned.split(/[x\s]+/).map(p => parseFloat(p)).filter(n => !isNaN(n) && n > 0);
+    }
+
+    // Auto calculate kg/m for inventura item
+    function calcKgPerM(material, rozmerStr) {
+      const dims = parseDim(rozmerStr);
+      if (dims.length === 0) return 0;
+
+      if (material === 'Tyč plochá válcovaná' || material === 'Tyč plochá hlazená') {
+        if (dims.length >= 2) return dims[0] * dims[1] * 0.00785;
+        return 0;
+      }
+      if (material === 'Kulatina válcovaná' || material === 'Kulatina hlazená' || material === 'Betonářská ocel') {
+        return dims[0] * dims[0] * 0.006165;
+      }
+      if (material === 'Ocel čtyřhran') {
+        return dims[0] * dims[0] * 0.00785;
+      }
+      if (material === 'Profil T') {
+        if (dims.length >= 2) {
+          const key = `${dims[0]}x${dims[1]}`;
+          if (PROFIL_T_TABLE[key] !== undefined) return PROFIL_T_TABLE[key];
+          // Check reversed just in case
+          const keyRev = `${dims[1]}x${dims[0]}`;
+          if (PROFIL_T_TABLE[keyRev] !== undefined) return PROFIL_T_TABLE[keyRev];
+        }
+        return 0;
+      }
+      return 0;
+    }
+
+    // Compute totals for a single inventura item
+    function computeInventuraItem(item) {
+      const qty = parseDecimal(item.mnozstvi);
+      const unit = item.jednotka || 'ks'; // 'ks' | 'm' | 'kg'
+      const zbytek = parseZbytekSum(item.zbytek);
+      const kgPerM = item.kgPerMManual !== '' && item.kgPerMManual !== undefined && item.kgPerMManual !== null
+        ? parseDecimal(item.kgPerMManual)
+        : calcKgPerM(item.material, item.rozmer);
+
+      let celkemM = 0;
+      let vahaKg = 0;
+
+      if (unit === 'kg') {
+        // Weighed weight: does not count towards meters
+        celkemM = 0;
+        vahaKg = qty;
+      } else if (unit === 'm') {
+        celkemM = qty + zbytek;
+        vahaKg = celkemM * kgPerM;
+      } else {
+        // unit === 'ks' (1 ks = 6 m)
+        celkemM = qty * 6 + zbytek;
+        vahaKg = celkemM * kgPerM;
+      }
+
+      return { qty, unit, zbytek, kgPerM, celkemM, vahaKg };
+    }
+
+    // Sanitize filename part
+    function sanitizeFilename(str, fallbackIndex) {
+      if (str && String(str).trim()) {
+        return String(str).trim().replace(/[^a-zA-Z0-9_\-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+      }
+      return String(fallbackIndex).padStart(2, '0');
+    }
+
+    // UI Toast
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => box.classList.add('hidden'), 3000);
+    }
+
+    function showLoading(text) {
+      document.getElementById('loading-text').textContent = text || 'Zpracovávám...';
+      document.getElementById('loading-overlay').classList.remove('hidden');
+    }
+
+    function hideLoading() {
+      document.getElementById('loading-overlay').classList.add('hidden');
+    }
+
+    function openConfirm(title, msg, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-msg').textContent = msg;
+      confirmCallback = onConfirm;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // STORAGE (PERSISTENCE)
+    // =========================================================================
+    function loadStorage() {
+      try {
+        const rawDocs = localStorage.getItem(STORAGE_KEY_DOCS);
+        if (rawDocs) {
+          state.docs = JSON.parse(rawDocs);
+        } else {
+          // Insert 2 sample records (1 výdejka + 1 inventura)
+          state.docs = [
+            {
+              id: 'sample_v1',
+              type: 'vydejka',
+              status: 'open', // 'open' | 'done'
+              cisloPapirku: 'A1 * 020782',
+              datum: '2026-12-29',
+              odberatel: 'LP staving s.r.o.',
+              adresa: 'Vrbovec 450, 669 02 Znojmo',
+              objednal: 'Ing. Pukan',
+              telefon: '+420 731 124 648',
+              items: [
+                {
+                  nazev: 'Tyč plochá 100×10',
+                  kusu: '1',
+                  delka: '6',
+                  rozpis: '1× 1,8 m + 3× 1,1 m + 1× 0,9 m · 5× řez',
+                  warning: ''
+                },
+                {
+                  nazev: 'Kari síť 6/100/100',
+                  kusu: '5',
+                  delka: '3',
+                  rozpis: '',
+                  warning: ''
+                }
+              ],
+              createdAt: Date.now() - 3600000
+            },
+            {
+              id: 'sample_i1',
+              type: 'inventura',
+              inventuraNumber: 1,
+              datum: '2026-12-28',
+              items: [
+                {
+                  material: 'Tyč plochá válcovaná',
+                  rozmer: '40x5',
+                  mnozstvi: '2',
+                  jednotka: 'ks',
+                  zbytek: '1,2 - 0,8',
+                  kgPerMManual: '',
+                  warning: ''
+                },
+                {
+                  material: 'Profil T',
+                  rozmer: '40x5',
+                  mnozstvi: '3',
+                  jednotka: 'ks',
+                  zbytek: '0,5',
+                  kgPerMManual: '',
+                  warning: ''
+                }
+              ],
+              createdAt: Date.now() - 86400000
+            }
+          ];
+          saveDocs();
+        }
+
+        const rawDraft = localStorage.getItem(STORAGE_KEY_DRAFT);
+        if (rawDraft) {
+          state.draft = JSON.parse(rawDraft);
+        }
+      } catch (e) {
+        console.error('Chyba načítání localStorage:', e);
+      }
+    }
+
+    function saveDocs() {
+      try {
+        localStorage.setItem(STORAGE_KEY_DOCS, JSON.stringify(state.docs));
+      } catch (e) {
+        showToast('Nepodařilo se uložit data do prohlížeče.');
+      }
+    }
+
+    function saveDraft() {
+      try {
+        if (state.draft) {
+          localStorage.setItem(STORAGE_KEY_DRAFT, JSON.stringify(state.draft));
+          document.getElementById('draft-indicator').classList.remove('hidden');
+        } else {
+          localStorage.removeItem(STORAGE_KEY_DRAFT);
+          document.getElementById('draft-indicator').classList.add('hidden');
+        }
+      } catch (e) {
+        console.error('Chyba ukládání konceptu:', e);
+      }
+    }
+
+    function getNextInventuraNumber() {
+      const nums = state.docs
+        .filter(d => d.type === 'inventura')
+        .map(d => parseInt(d.inventuraNumber, 10) || 0);
+      return nums.length ? Math.max(...nums) + 1 : 1;
+    }
+
+    // =========================================================================
+    // DRAFT & EDITOR MANAGEMENT
+    // =========================================================================
+    function createEmptyDraft(type, photoDataUrl = null, aiWarning = '') {
+      if (type === 'inventura') {
+        return {
+          id: null,
+          type: 'inventura',
+          inventuraNumber: getNextInventuraNumber(),
+          datum: todayISO(),
+          photoDataUrl,
+          aiWarning,
+          items: [
+            {
+              material: 'Tyč plochá válcovaná',
+              rozmer: '',
+              mnozstvi: '',
+              jednotka: 'ks',
+              zbytek: '',
+              kgPerMManual: '',
+              warning: ''
+            }
+          ]
+        };
+      }
+      return {
+        id: null,
+        type: 'vydejka',
+        status: 'open',
+        cisloPapirku: '',
+        datum: todayISO(),
+        odberatel: '',
+        adresa: '',
+        objednal: '',
+        telefon: '',
+        photoDataUrl,
+        aiWarning,
+        items: [
+          {
+            nazev: '',
+            kusu: '1',
+            delka: '',
+            rozpis: '',
+            warning: ''
+          }
+        ]
+      };
+    }
+
+    function openEditorWithDraft(draft) {
+      state.draft = draft;
+      saveDraft();
+      renderEditor();
+      document.getElementById('editor-section').classList.remove('hidden');
+      document.getElementById('editor-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function closeEditor() {
+      state.draft = null;
+      saveDraft();
+      document.getElementById('editor-section').classList.add('hidden');
+    }
+
+    function renderEditor() {
+      const d = state.draft;
+      if (!d) return;
+
+      const isInv = d.type === 'inventura';
+      document.getElementById('editor-title').textContent = d.id
+        ? (isInv ? `Upravit inventuru ${d.inventuraNumber}` : 'Upravit výdejku')
+        : (isInv ? `Nová inventura ${d.inventuraNumber}` : 'Nová výdejka');
+      document.getElementById('editor-badge').textContent = isInv ? 'Inventura' : 'Výdejka';
+
+      document.getElementById('fields-vydejka').classList.toggle('hidden', isInv);
+      document.getElementById('fields-inventura').classList.toggle('hidden', !isInv);
+
+      // Photo preview
+      const previewBox = document.getElementById('photo-preview-box');
+      if (d.photoDataUrl) {
+        previewBox.classList.remove('hidden');
+        document.getElementById('photo-preview-img').src = d.photoDataUrl;
+        document.getElementById('ai-warning-text').textContent =
+          d.aiWarning || 'Nic nedomýšlej. Nečitelné nebo chybějící údaje nech prázdné a zkontroluj je podle fotky před kliknutím na Uložit.';
+      } else {
+        previewBox.classList.add('hidden');
+      }
+
+      if (isInv) {
+        document.getElementById('i-cislo').value = d.inventuraNumber || 1;
+        document.getElementById('i-datum').value = d.datum || todayISO();
+      } else {
+        document.getElementById('v-cislo').value = d.cisloPapirku || '';
+        document.getElementById('v-datum').value = d.datum || todayISO();
+        document.getElementById('v-odberatel').value = d.odberatel || '';
+        document.getElementById('v-adresa').value = d.adresa || '';
+        document.getElementById('v-objednal').value = d.objednal || '';
+        document.getElementById('v-telefon').value = d.telefon || '';
+      }
+
+      renderEditorItems();
+      updateEditorTotals();
+    }
+
+    function renderEditorItems() {
+      const container = document.getElementById('items-container');
+      container.innerHTML = '';
+      const d = state.draft;
+      if (!d) return;
+
+      d.items.forEach((item, idx) => {
+        const card = document.createElement('div');
+        card.className = 'border border-zinc-300 rounded-xl p-3 bg-zinc-50/70 space-y-2.5';
+
+        if (d.type === 'vydejka') {
+          const itemMeters = parseDecimal(item.kusu) * parseDecimal(item.delka);
+          card.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold uppercase text-zinc-500">Položka ${idx + 1}</span>
+              ${d.items.length > 1 ? `<button type="button" data-remove="${idx}" class="text-xs font-bold text-red-600 hover:underline px-2 py-1">Odebrat</button>` : ''}
+            </div>
+            <div>
+              <input type="text" data-field="nazev" data-idx="${idx}" value="${escapeAttr(item.nazev)}" placeholder="Název (např. Tyč plochá 40x5)" class="w-full border border-zinc-300 bg-white rounded-xl px-3 py-2.5 font-medium" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-zinc-500 mb-0.5">Kusů</label>
+                <input type="text" inputmode="decimal" data-field="kusu" data-idx="${idx}" value="${escapeAttr(item.kusu)}" placeholder="1" class="w-full border border-zinc-300 bg-white rounded-xl px-3 py-2" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-zinc-500 mb-0.5">Délka kusu (m)</label>
+                <input type="text" inputmode="decimal" data-field="delka" data-idx="${idx}" value="${escapeAttr(item.delka)}" placeholder="6" class="w-full border border-zinc-300 bg-white rounded-xl px-3 py-2" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-zinc-500 mb-0.5">Rozpis délek a řezů</label>
+              <input type="text" data-field="rozpis" data-idx="${idx}" value="${escapeAttr(item.rozpis)}" placeholder="např. 1× 1,8 m + 3× 1,1 m · 5× řez" class="w-full border border-zinc-300 bg-white rounded-xl px-3 py-2 text-sm" />
+            </div>
+            ${item.warning ? `<div class="bg-[#fef3c7] text-[#92400e] text-xs font-semibold px-3 py-2 rounded-lg border border-amber-200">⚠️ ${escapeHtml(item.warning)}</div>` : ''}
+            <div class="text-xs font-bold text-zinc-600" id="item-calc-${idx}">= ${formatNumCZ(itemMeters)} m</div>
+          `;
+        } else {
+          // Inventura item
+          const calc = computeInventuraItem(item);
+          const autoKgM = calcKgPerM(item.material, item.rozmer);
+          const unit = item.jednotka || 'ks';
+          card.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold uppercase text-zinc-500">Položka ${idx + 1}</span>
+              ${d.items.length > 1 ? `<button type="button" data-remove="${idx}" class="text-xs font-bold text-red-600 hover:underline px-2 py-1">Odebrat</button>` : ''}
+            </div>
+            <div class="grid grid-cols-1 gap-2">
+              <select data-field="material" data-idx="${idx}" class="w-full border border-zinc-300 bg-white rounded-xl px-3 py-2.5 font-semibold">
+                ${INVENTURA_MATERIALS.map(m => `<option value="${m}" ${item.material === m ? 'selected' : ''}>${m}</option>`).join('')}
+              </select>
+              <input type="text" data-field="rozmer" data-idx="${idx}" value="${escapeAttr(item.rozmer)}" placeholder="Rozměr (např. 40x5, 20, 40x40)" class="w-full border border-zinc-300 bg-white rounded-xl px-3 py-2.5 font-medium" />
+            </div>
+            <div class="grid grid-cols-[1fr_auto] gap-2 items-end">
+              <div>
+                <label class="block text-[11px] font-bold text-zinc-500 mb-0.5">Množství</label>
+                <input type="text" inputmode="decimal" data-field="mnozstvi" data-idx="${idx}" value="${escapeAttr(item.mnozstvi)}" placeholder="0" class="w-full border border-zinc-300 bg-white rounded-xl px-3 py-2" />
+              </div>
+              <div class="inline-flex bg-zinc-200 p-1 rounded-xl">
+                ${['ks', 'm', 'kg'].map(u => `
+                  <button type="button" data-unit="${u}" data-idx="${idx}" class="px-3 py-2 rounded-lg text-xs font-extrabold ${unit === u ? 'bg-[#18181b] text-white' : 'text-zinc-700'}">${u}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-zinc-500 mb-0.5">Zbytek m (+ / mezera / -)</label>
+                <input type="text" data-field="zbytek" data-idx="${idx}" value="${escapeAttr(item.zbytek)}" placeholder="např. 1,2 - 0,8" class="w-full border border-zinc-300 bg-white rounded-xl px-3 py-2" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-zinc-500 mb-0.5">kg/m (auto: ${autoKgM > 0 ? formatNumCZ(autoKgM) : '—'})</label>
+                <input type="text" inputmode="decimal" data-field="kgPerMManual" data-idx="${idx}" value="${escapeAttr(item.kgPerMManual)}" placeholder="${autoKgM > 0 ? formatNumCZ(autoKgM) : '0,00'}" class="w-full border border-zinc-300 bg-white rounded-xl px-3 py-2" />
+              </div>
+            </div>
+            ${item.warning ? `<div class="bg-[#fef3c7] text-[#92400e] text-xs font-semibold px-3 py-2 rounded-lg border border-amber-200">⚠️ ${escapeHtml(item.warning)}</div>` : ''}
+            <div class="text-xs font-bold text-zinc-700" id="item-calc-${idx}">
+              = ${formatNumCZ(calc.celkemM)} m, ${formatNumCZ(calc.vahaKg, 1)} kg
+            </div>
+          `;
+        }
+
+        container.appendChild(card);
+      });
+
+      // Bind item input events
+      container.querySelectorAll('input, select').forEach(el => {
+        el.addEventListener('input', (e) => {
+          const idx = parseInt(e.target.dataset.idx, 10);
+          const field = e.target.dataset.field;
+          state.draft.items[idx][field] = e.target.value;
+          saveDraft();
+          updateSingleItemCalc(idx);
+          updateEditorTotals();
+        });
+      });
+
+      // Bind unit toggles
+      container.querySelectorAll('button[data-unit]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const idx = parseInt(e.currentTarget.dataset.idx, 10);
+          state.draft.items[idx].jednotka = e.currentTarget.dataset.unit;
+          saveDraft();
+          renderEditorItems();
+          updateEditorTotals();
+        });
+      });
+
+      // Bind remove item
+      container.querySelectorAll('button[data-remove]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const idx = parseInt(e.currentTarget.dataset.remove, 10);
+          state.draft.items.splice(idx, 1);
+          saveDraft();
+          renderEditorItems();
+          updateEditorTotals();
+        });
+      });
+    }
+
+    function updateSingleItemCalc(idx) {
+      const el = document.getElementById(`item-calc-${idx}`);
+      if (!el || !state.draft) return;
+      const item = state.draft.items[idx];
+      if (state.draft.type === 'vydejka') {
+        const m = parseDecimal(item.kusu) * parseDecimal(item.delka);
+        el.textContent = `= ${formatNumCZ(m)} m`;
+      } else {
+        const calc = computeInventuraItem(item);
+        el.textContent = `= ${formatNumCZ(calc.celkemM)} m, ${formatNumCZ(calc.vahaKg, 1)} kg`;
+      }
+    }
+
+    function updateEditorTotals() {
+      const el = document.getElementById('editor-totals');
+      if (!state.draft) {
+        el.textContent = '0,00 m';
+        return;
+      }
+      if (state.draft.type === 'vydejka') {
+        const totalM = state.draft.items.reduce((acc, it) => acc + parseDecimal(it.kusu) * parseDecimal(it.delka), 0);
+        el.textContent = `${formatNumCZ(totalM)} m`;
+      } else {
+        let totalM = 0;
+        let totalKg = 0;
+        state.draft.items.forEach(it => {
+          const c = computeInventuraItem(it);
+          totalM += c.celkemM;
+          totalKg += c.vahaKg;
+        });
+        el.textContent = `${formatNumCZ(totalM)} m · ${formatNumCZ(totalKg, 1)} kg`;
+      }
+    }
+
+    // =========================================================================
+    // PHOTO READING (GEMINI API WITH GRACEFUL FALLBACK)
+    // =========================================================================
+    async function handlePhotoSelected(file) {
+      if (!file) return;
+      const type = state.createType;
+
+      showLoading('Načítám a čtu fotku...');
+      try {
+        const dataUrl = await fileToDataUrl(file);
+        const base64Data = dataUrl.split(',')[1];
+        const mimeType = file.type || 'image/jpeg';
+
+        // Try Gemini API (Canvas provides key automatically when apiKey is empty string)
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+        const promptText = type === 'vydejka'
+          ? `Přečti tuto fotku objednávky/výdejky pro sklad hutního materiálu Eika.
+Nic nedomýšlej! Nečitelné nebo chybějící údaje nech prázdné ("") a do pole "warning" napiš česky na co si dát pozor.
+Pravidla pro názvy:
+- Obdélníkové rozměry (40x5, 60/16) = "Tyč plochá" (bez HR)
+- HR jen u čtvercových rozměrů (40x40)
+- J = Jackel, Roxor = Betonářská ocel
+- Kari síť: síla drátu první (např. 6/100/100)
+- Jakost do závorky za název
+Vrať čistý JSON bez markdownu ve tvaru:
+{"cisloPapirku":"","datum":"YYYY-MM-DD","odberatel":"","adresa":"","objednal":"","telefon":"","aiWarning":"","items":[{"nazev":"","kusu":"","delka":"","rozpis":"","warning":""}]}`
+          : `Přečti tuto fotku inventurního zápisu hutního materiálu Eika.
+Nic nedomýšlej! Nečitelné nebo chybějící údaje nech prázdné ("") a do pole "warning" napiš česky upozornění (např. když střed nesedí s pravou stranou).
+Materiály mohou být pouze: "Tyč plochá válcovaná", "Tyč plochá hlazená", "Profil T", "Kulatina válcovaná", "Kulatina hlazená", "Betonářská ocel", "Ocel čtyřhran".
+Vrať čistý JSON bez markdownu ve tvaru:
+{"datum":"YYYY-MM-DD","aiWarning":"","items":[{"material":"Tyč plochá válcovaná","rozmer":"","mnozstvi":"","jednotka":"ks","zbytek":"","warning":""}]}`;
+
+        const payload = {
+          contents: [{
+            role: 'user',
+            parts: [
+              { text: promptText },
+              { inlineData: { mimeType, data: base64Data } }
+            ]
+          }],
+          generationConfig: {
+            responseMimeType: 'application/json'
+          }
+        };
+
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) throw new Error('API nedostupné');
+        const result = await response.json();
+        const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const parsed = JSON.parse(rawText);
+
+        const draft = createEmptyDraft(type, dataUrl, parsed.aiWarning || 'Zkontrolujte prosím přečtené údaje podle fotky.');
+        if (type === 'vydejka') {
+          draft.cisloPapirku = parsed.cisloPapirku || '';
+          draft.datum = parsed.datum || todayISO();
+          draft.odberatel = parsed.odberatel || '';
+          draft.adresa = parsed.adresa || '';
+          draft.objednal = parsed.objednal || '';
+          draft.telefon = parsed.telefon || '';
+          if (Array.isArray(parsed.items) && parsed.items.length > 0) {
+            draft.items = parsed.items.map(it => ({
+              nazev: it.nazev || '',
+              kusu: it.kusu || '',
+              delka: it.delka || '',
+              rozpis: it.rozpis || '',
+              warning: it.warning || ''
+            }));
+          }
+        } else {
+          draft.datum = parsed.datum || todayISO();
+          if (Array.isArray(parsed.items) && parsed.items.length > 0) {
+            draft.items = parsed.items.map(it => ({
+              material: INVENTURA_MATERIALS.includes(it.material) ? it.material : 'Tyč plochá válcovaná',
+              rozmer: it.rozmer || '',
+              mnozstvi: it.mnozstvi || '',
+              jednotka: ['ks', 'm', 'kg'].includes(it.jednotka) ? it.jednotka : 'ks',
+              zbytek: it.zbytek || '',
+              kgPerMManual: '',
+              warning: it.warning || ''
+            }));
+          }
+        }
+        hideLoading();
+        openEditorWithDraft(draft);
+        showToast('Fotka přečtena. Zkontrolujte údaje před uložením.');
+      } catch (err) {
+        // Fallback when running offline without API key
+        const dataUrl = await fileToDataUrl(file);
+        hideLoading();
+        const draft = createEmptyDraft(
+          type,
+          dataUrl,
+          'Automatické čtení fotky nebylo dostupné (např. offline režim). Nic nebylo domyšleno – doplňte údaje prosím ručně podle náhledu výše.'
+        );
+        openEditorWithDraft(draft);
+        showToast('Náhled fotky načten. Doplňte údaje ručně.');
+      }
+    }
+
+    function fileToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // =========================================================================
+    // LISTS & TABS RENDERING
+    // =========================================================================
+    function renderLists() {
+      const vydejky = state.docs.filter(d => d.type === 'vydejka' && d.status !== 'done');
+      const hotove = state.docs.filter(d => d.type === 'vydejka' && d.status === 'done');
+      const inventury = state.docs
+        .filter(d => d.type === 'inventura')
+        .sort((a, b) => (b.inventuraNumber || 0) - (a.inventuraNumber || 0));
+
+      document.getElementById('count-vydejky').textContent = `(${vydejky.length})`;
+      document.getElementById('count-hotove').textContent = `(${hotove.length})`;
+      document.getElementById('count-inventury').textContent = `(${inventury.length})`;
+
+      // Update tab styles
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === state.activeTab;
+        btn.className = `tab-btn btn-touch text-sm border ${
+          active ? 'bg-[#18181b] text-white border-[#18181b] shadow' : 'bg-white text-zinc-800 border-zinc-300'
+        }`;
+      });
+
+      document.getElementById('inventury-header-action').classList.toggle('hidden', state.activeTab !== 'inventury');
+
+      const listEl = document.getElementById('docs-list');
+      listEl.innerHTML = '';
+
+      let itemsToShow = [];
+      if (state.activeTab === 'vydejky') itemsToShow = vydejky;
+      else if (state.activeTab === 'hotove') itemsToShow = hotove;
+      else itemsToShow = inventury;
+
+      if (itemsToShow.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-10 px-4 border-2 border-dashed border-zinc-200 rounded-2xl text-zinc-500 text-sm">
+            Zatím tu žádné doklady nejsou.
+          </div>
+        `;
+        return;
+      }
+
+      itemsToShow.forEach((doc, i) => {
+        const card = document.createElement('div');
+        card.className = 'bg-white border border-zinc-200 rounded-2xl p-3.5 shadow-sm space-y-3';
+
+        if (doc.type === 'vydejka') {
+          const isDone = doc.status === 'done';
+          const odberatelDisplay = (doc.odberatel && doc.odberatel.trim()) || doc.cisloPapirku || 'Bez odběratele';
+          const totalM = doc.items.reduce((acc, it) => acc + parseDecimal(it.kusu) * parseDecimal(it.delka), 0);
+
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h3 class="text-base font-extrabold text-zinc-900 leading-snug">${escapeHtml(odberatelDisplay)}</h3>
+                <p class="text-xs text-zinc-500 font-medium">
+                  ${doc.cisloPapirku ? `Č. ${escapeHtml(doc.cisloPapirku)} · ` : ''}${formatDateCZ(doc.datum)} · ${doc.items.length} pol. · ${formatNumCZ(totalM)} m
+                </p>
+              </div>
+              <span class="text-xs font-bold px-2 py-0.5 rounded-full ${isDone ? 'bg-green-100 text-green-800' : 'bg-zinc-100 text-zinc-700'}">
+                ${isDone ? 'Hotovo' : 'K výdeji'}
+              </span>
+            </div>
+            <details class="text-xs text-zinc-700">
+              <summary class="font-bold cursor-pointer select-none py-1">Položky</summary>
+              <ul class="mt-1.5 divide-y divide-zinc-100 border-t border-zinc-100">
+                ${doc.items.map(it => `
+                  <li class="py-1.5 flex justify-between gap-2">
+                    <span>${isDone ? '✓ ' : ''}<strong>${escapeHtml(it.nazev || '—')}</strong>${it.rozpis ? `<br><span class="text-zinc-500">${escapeHtml(it.rozpis)}</span>` : ''}</span>
+                    <span class="whitespace-nowrap font-semibold">${formatNumCZ(parseDecimal(it.kusu) * parseDecimal(it.delka))} m</span>
+                  </li>
+                `).join('')}
+              </ul>
+            </details>
+            <div class="grid grid-cols-2 gap-2">
+              ${isDone
+                ? `<button type="button" data-action="reopen" data-id="${doc.id}" class="btn-touch col-span-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-900 border border-zinc-300 text-sm">↩ Vrátit do výdejek</button>`
+                : `<button type="button" data-action="done" data-id="${doc.id}" class="btn-touch col-span-2 bg-[#15803d] hover:bg-green-800 text-white text-sm">✓ Hotovo</button>`
+              }
+              <button type="button" data-action="pdf" data-id="${doc.id}" class="btn-touch bg-[#18181b] hover:bg-zinc-800 text-white text-xs sm:text-sm">Stáhnout PDF</button>
+              <button type="button" data-action="edit" data-id="${doc.id}" class="btn-touch bg-white hover:bg-zinc-100 text-zinc-900 border border-zinc-300 text-xs sm:text-sm">Upravit</button>
+              <button type="button" data-action="delete" data-id="${doc.id}" class="btn-touch col-span-2 bg-white hover:bg-red-50 text-red-700 border border-red-200 text-xs sm:text-sm">Smazat</button>
+            </div>
+          `;
+        } else {
+          // Inventura card
+          let totalM = 0;
+          let totalKg = 0;
+          doc.items.forEach(it => {
+            const c = computeInventuraItem(it);
+            totalM += c.celkemM;
+            totalKg += c.vahaKg;
+          });
+
+          card.innerHTML = `
+            <div>
+              <h3 class="text-base font-extrabold text-zinc-900">Inventura ${doc.inventuraNumber} · ${formatDateCZ(doc.datum)}</h3>
+              <p class="text-xs text-zinc-500 font-medium mt-0.5">
+                položek ${doc.items.length} · ${formatNumCZ(totalM)} m · ${formatNumCZ(totalKg, 0)} kg
+              </p>
+            </div>
+            <details class="text-xs text-zinc-700">
+              <summary class="font-bold cursor-pointer select-none py-1">Položky</summary>
+              <ul class="mt-1.5 divide-y divide-zinc-100 border-t border-zinc-100">
+                ${doc.items.map(it => {
+                  const c = computeInventuraItem(it);
+                  return `
+                    <li class="py-1.5 flex justify-between gap-2">
+                      <span><strong>${escapeHtml(it.material)}</strong> ${escapeHtml(it.rozmer)}</span>
+                      <span class="whitespace-nowrap font-semibold">${formatNumCZ(c.celkemM)} m · ${formatNumCZ(c.vahaKg, 1)} kg</span>
+                    </li>
+                  `;
+                }).join('')}
+              </ul>
+            </details>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-action="pdf" data-id="${doc.id}" class="btn-touch bg-white hover:bg-zinc-100 text-zinc-900 border border-zinc-300 text-xs">Stáhnout PDF</button>
+              <button type="button" data-action="edit" data-id="${doc.id}" class="btn-touch bg-white hover:bg-zinc-100 text-zinc-900 border border-zinc-300 text-xs">Upravit</button>
+              <button type="button" data-action="delete" data-id="${doc.id}" class="btn-touch bg-white hover:bg-red-50 text-red-700 border border-red-200 text-xs">Smazat</button>
+            </div>
+          `;
+        }
+
+        listEl.appendChild(card);
+      });
+
+      // Bind card actions
+      listEl.querySelectorAll('button[data-action]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const action = e.currentTarget.dataset.action;
+          const id = e.currentTarget.dataset.id;
+          const doc = state.docs.find(d => d.id === id);
+          if (!doc) return;
+
+          if (action === 'done') {
+            doc.status = 'done';
+            saveDocs();
+            renderLists();
+            showToast('Výdejka přesunuta do Hotových.');
+          } else if (action === 'reopen') {
+            doc.status = 'open';
+            saveDocs();
+            renderLists();
+            showToast('Výdejka vrácena zpět do Výdejek.');
+          } else if (action === 'edit') {
+            openEditorWithDraft(JSON.parse(JSON.stringify(doc)));
+          } else if (action === 'delete') {
+            const label = doc.type === 'inventura'
+              ? `Inventura ${doc.inventuraNumber}`
+              : (doc.odberatel || doc.cisloPapirku || 'tato výdejka');
+            openConfirm('Smazat doklad?', `Opravdu chcete smazat "${label}"?`, () => {
+              state.docs = state.docs.filter(d => d.id !== id);
+              saveDocs();
+              renderLists();
+              showToast('Doklad byl smazán.');
+            });
+          } else if (action === 'pdf') {
+            exportDocToPDF(doc);
+          }
+        });
+      });
+    }
+
+    // =========================================================================
+    // PDF EXPORT (html2canvas + jsPDF -> true PDF with Czech diacritics)
+    // =========================================================================
+    async function exportDocToPDF(doc) {
+      showLoading('Generuji PDF doklad...');
+      try {
+        const container = document.getElementById('pdf-render-container');
+        const isInv = doc.type === 'inventura';
+        const isDone = !isInv && doc.status === 'done';
+
+        const logoSvg = `
+          <svg width="110" height="44" viewBox="0 0 120 50" xmlns="http://www.w3.org/2000/svg">
+            <path d="M6,10 C35,2 85,2 114,10 C116,20 116,30 114,40 C85,48 35,48 6,40 C4,30 4,20 6,10 Z" fill="#ffffff" stroke="#000000" stroke-width="5"/>
+            <text x="60" y="34" text-anchor="middle" fill="#000000" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="28" letter-spacing="1">Eika</text>
+          </svg>
+        `;
+
+        let bodyTable = '';
+        let docNumberText = '';
+        let fileName = '';
+
+        if (!isInv) {
+          const fallbackIdx = state.docs.filter(d => d.type === 'vydejka').indexOf(doc) + 1;
+          const x = sanitizeFilename(doc.cisloPapirku, fallbackIdx);
+          fileName = isDone ? `výdejka_hotovo_${x}.pdf` : `výdejka_${x}.pdf`;
+          docNumberText = doc.cisloPapirku || String(fallbackIdx).padStart(2, '0');
+
+          const totalM = doc.items.reduce((acc, it) => acc + parseDecimal(it.kusu) * parseDecimal(it.delka), 0);
+          const odberatel = (doc.odberatel && doc.odberatel.trim()) || doc.cisloPapirku || '—';
+
+          bodyTable = `
+            <div style="display:flex; justify-content:space-between; gap:16px; border:1px solid #000; padding:10px; margin-bottom:14px; font-size:11px;">
+              <div style="flex:1;">
+                <div style="font-weight:700; text-decoration:underline; margin-bottom:4px;">Datum &amp; kontakt:</div>
+                <div><strong>Datum:</strong> ${formatDateCZ(doc.datum)}</div>
+                ${doc.objednal ? `<div><strong>Objednal:</strong> ${escapeHtml(doc.objednal)}</div>` : ''}
+                ${doc.telefon ? `<div><strong>Telefon:</strong> ${escapeHtml(doc.telefon)}</div>` : ''}
+              </div>
+              <div style="flex:1; border-left:1px solid #ccc; padding-left:12px;">
+                <div style="font-weight:700; text-decoration:underline; margin-bottom:4px;">Odběratel:</div>
+                <div style="font-weight:800; font-size:12px;">${escapeHtml(odberatel)}</div>
+                ${doc.adresa ? `<div>${escapeHtml(doc.adresa)}</div>` : ''}
+              </div>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:28px;">č.</th>
+                  <th>Název</th>
+                  <th style="width:85px; text-align:right;">Množství (m)</th>
+                  <th style="width:40px; text-align:center;">MJ</th>
+                  <th style="width:130px;">Sklad</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${doc.items.map((it, i) => {
+                  const m = parseDecimal(it.kusu) * parseDecimal(it.delka);
+                  const longText = (it.nazev || '').length > 38;
+                  return `
+                    <tr>
+                      <td>${i + 1}</td>
+                      <td style="font-size:${longText ? '9.5px' : '11px'}; word-break:break-word;">
+                        ${isDone ? '<strong>✓ </strong>' : ''}<strong>${escapeHtml(it.nazev || '—')}</strong>
+                        ${it.rozpis ? `<div style="font-size:9.5px; color:#333; margin-top:2px;">${escapeHtml(it.rozpis)}</div>` : ''}
+                      </td>
+                      <td style="text-align:right; font-weight:700;">${formatNumCZ(m)}</td>
+                      <td style="text-align:center;">m</td>
+                      <td style="font-size:10px;">${SKLAD_NAME}</td>
+                    </tr>
+                  `;
+                }).join('')}
+                <tr class="total-row">
+                  <td colspan="2">CELKEM</td>
+                  <td style="text-align:right;">${formatNumCZ(totalM)}</td>
+                  <td style="text-align:center;">m</td>
+                  <td></td>
+                </tr>
+              </tbody>
+            </table>
+          `;
+        } else {
+          const invNum = doc.inventuraNumber || 1;
+          fileName = `výdejka_inventura_${String(invNum).padStart(2, '0')}.pdf`;
+          docNumberText = `Inventura ${invNum}`;
+
+          let totalM = 0;
+          let totalKg = 0;
+          doc.items.forEach(it => {
+            const c = computeInventuraItem(it);
+            totalM += c.celkemM;
+            totalKg += c.vahaKg;
+          });
+
+          bodyTable = `
+            <div style="border:1px solid #000; padding:8px 10px; margin-bottom:14px; font-size:11px;">
+              <strong>Typ dokladu:</strong> Inventura skladu · <strong>Datum:</strong> ${formatDateCZ(doc.datum)} · <strong>Sklad:</strong> ${SKLAD_NAME}
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:24px;">č.</th>
+                  <th style="width:210px;">Název</th>
+                  <th style="width:52px; text-align:right;">Celé ks</th>
+                  <th style="width:65px; text-align:right;">Zbytek m</th>
+                  <th style="width:68px; text-align:right;">Celkem m</th>
+                  <th style="width:52px; text-align:right;">kg/m</th>
+                  <th style="width:74px; text-align:right;">Váha kg</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${doc.items.map((it, i) => {
+                  const c = computeInventuraItem(it);
+                  const fullName = `${it.material} ${it.rozmer || ''}`.trim();
+                  const longText = fullName.length > 34;
+                  return `
+                    <tr>
+                      <td>${i + 1}</td>
+                      <td style="font-size:${longText ? '9.5px' : '10.5px'}; word-break:break-word;"><strong>${escapeHtml(fullName)}</strong></td>
+                      <td style="text-align:right;">${c.unit === 'ks' ? formatNumCZ(c.qty, 0) : (c.unit === 'kg' ? 'váženo' : '—')}</td>
+                      <td style="text-align:right;">${c.zbytek > 0 ? formatNumCZ(c.zbytek) : '—'}</td>
+                      <td style="text-align:right;">${formatNumCZ(c.celkemM)}</td>
+                      <td style="text-align:right;">${c.kgPerM > 0 ? formatNumCZ(c.kgPerM) : '—'}</td>
+                      <td style="text-align:right; font-weight:700;">${formatNumCZ(c.vahaKg, 1)}</td>
+                    </tr>
+                  `;
+                }).join('')}
+                <tr class="total-row">
+                  <td colspan="4">CELKEM</td>
+                  <td style="text-align:right;">${formatNumCZ(totalM)}</td>
+                  <td></td>
+                  <td style="text-align:right;">${formatNumCZ(totalKg, 1)}</td>
+                </tr>
+              </tbody>
+            </table>
+          `;
+        }
+
+        container.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #000; padding-bottom:10px; margin-bottom:12px;">
+            <div>
+              ${logoSvg}
+              <div style="font-size:10px; line-height:1.4; margin-top:6px;">
+                <div style="font-weight:800; font-size:11px;">EIKA ZNOJMO, a.s.</div>
+                <div>Evropská 5141, 671 81 Znojmo</div>
+                <div>E-mail: brno@eika.cz</div>
+                <div>IČ: 63490439 &nbsp;|&nbsp; DIČ: CZ63490439</div>
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:18px; font-weight:900; letter-spacing:0.3px;">EXPEDIČNÍ PŘÍKAZ - SKLAD</div>
+              <div style="font-size:12px; font-weight:700; margin-top:6px;">Číslo dokladu: ${escapeHtml(docNumberText)}</div>
+              <div style="font-size:11px; margin-top:2px;">Sklad: ${SKLAD_NAME}</div>
+            </div>
+          </div>
+          ${bodyTable}
+          <div style="margin-top:28px; display:flex; justify-content:space-between; font-size:10px; color:#333;">
+            <div style="border-top:1px solid #000; width:200px; padding-top:4px; text-align:center;">Vystavil (${SKLAD_NAME})</div>
+            <div style="border-top:1px solid #000; width:200px; padding-top:4px; text-align:center;">Převzal</div>
+          </div>
+        `;
+
+        const canvas = await html2canvas(container, {
+          scale: 2,
+          backgroundColor: '#ffffff',
+          useCORS: true
+        });
+
+        const imgData = canvas.toDataURL('image/png');
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF('p', 'mm', 'a4');
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+
+        pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+        pdf.save(fileName);
+
+        hideLoading();
+        showToast(`PDF staženo: ${fileName}`);
+      } catch (err) {
+        hideLoading();
+        console.error('Chyba PDF exportu:', err);
+        showToast('Nepodařilo se vygenerovat PDF.');
+      }
+    }
+
+    // Escape helpers
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/'/g, '&#39;');
+    }
+
+    // =========================================================================
+    // EVENT BINDINGS & INITIALIZATION
+    // =========================================================================
+    function initEvents() {
+      // Create type switcher
+      const btnTypeV = document.getElementById('type-vydejka');
+      const btnTypeI = document.getElementById('type-inventura');
+
+      function setCreateType(type) {
+        state.createType = type;
+        if (type === 'vydejka') {
+          btnTypeV.className = 'btn-touch text-xs sm:text-sm rounded-lg bg-[#18181b] text-white shadow';
+          btnTypeI.className = 'btn-touch text-xs sm:text-sm rounded-lg text-zinc-700 hover:bg-zinc-300/60';
+        } else {
+          btnTypeI.className = 'btn-touch text-xs sm:text-sm rounded-lg bg-[#18181b] text-white shadow';
+          btnTypeV.className = 'btn-touch text-xs sm:text-sm rounded-lg text-zinc-700 hover:bg-zinc-300/60';
+        }
+      }
+
+      btnTypeV.addEventListener('click', () => setCreateType('vydejka'));
+      btnTypeI.addEventListener('click', () => setCreateType('inventura'));
+
+      // Header quick new
+      document.getElementById('btn-header-new').addEventListener('click', () => {
+        document.getElementById('create-panel').scrollIntoView({ behavior: 'smooth' });
+      });
+
+      // Manual create
+      document.getElementById('btn-manual').addEventListener('click', () => {
+        openEditorWithDraft(createEmptyDraft(state.createType));
+      });
+
+      // Inventura tab button
+      document.getElementById('btn-new-inventura').addEventListener('click', () => {
+        setCreateType('inventura');
+        openEditorWithDraft(createEmptyDraft('inventura'));
+      });
+
+      // Photo inputs
+      document.getElementById('input-camera').addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (f) handlePhotoSelected(f);
+        e.target.value = '';
+      });
+      document.getElementById('input-gallery').addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (f) handlePhotoSelected(f);
+        e.target.value = '';
+      });
+
+      // Header fields live draft saving
+      const vFields = [
+        ['v-cislo', 'cisloPapirku'],
+        ['v-datum', 'datum'],
+        ['v-odberatel', 'odberatel'],
+        ['v-adresa', 'adresa'],
+        ['v-objednal', 'objednal'],
+        ['v-telefon', 'telefon']
+      ];
+      vFields.forEach(([id, key]) => {
+        document.getElementById(id).addEventListener('input', (e) => {
+          if (state.draft && state.draft.type === 'vydejka') {
+            state.draft[key] = e.target.value;
+            saveDraft();
+          }
+        });
+      });
+
+      document.getElementById('i-cislo').addEventListener('input', (e) => {
+        if (state.draft && state.draft.type === 'inventura') {
+          state.draft.inventuraNumber = parseInt(e.target.value, 10) || 1;
+          saveDraft();
+        }
+      });
+      document.getElementById('i-datum').addEventListener('input', (e) => {
+        if (state.draft && state.draft.type === 'inventura') {
+          state.draft.datum = e.target.value;
+          saveDraft();
+        }
+      });
+
+      // Add item button
+      document.getElementById('btn-add-item').addEventListener('click', () => {
+        if (!state.draft) return;
+        if (state.draft.type === 'vydejka') {
+          state.draft.items.push({ nazev: '', kusu: '1', delka: '', rozpis: '', warning: '' });
+        } else {
+          state.draft.items.push({
+            material: 'Tyč plochá válcovaná',
+            rozmer: '',
+            mnozstvi: '',
+            jednotka: 'ks',
+            zbytek: '',
+            kgPerMManual: '',
+            warning: ''
+          });
+        }
+        saveDraft();
+        renderEditorItems();
+        updateEditorTotals();
+      });
+
+      // Discard draft
+      document.getElementById('btn-discard').addEventListener('click', () => {
+        openConfirm('Zahodit změny?', 'Rozepsaný doklad bude zahozen.', () => {
+          closeEditor();
+          showToast('Změny zahozeny.');
+        });
+      });
+
+      // Save document
+      document.getElementById('btn-save').addEventListener('click', () => {
+        if (!state.draft) return;
+        const docToSave = JSON.parse(JSON.stringify(state.draft));
+
+        if (docToSave.type === 'vydejka') {
+          if (!docToSave.odberatel?.trim() && docToSave.cisloPapirku?.trim()) {
+            docToSave.odberatel = docToSave.cisloPapirku.trim();
+          }
+          if (!docToSave.status) docToSave.status = 'open';
+        }
+
+        if (docToSave.id) {
+          const idx = state.docs.findIndex(d => d.id === docToSave.id);
+          if (idx >= 0) state.docs[idx] = docToSave;
+          else state.docs.unshift(docToSave);
+        } else {
+          docToSave.id = generateId();
+          docToSave.createdAt = Date.now();
+          state.docs.unshift(docToSave);
+        }
+
+        saveDocs();
+        state.activeTab = docToSave.type === 'inventura'
+          ? 'inventury'
+          : (docToSave.status === 'done' ? 'hotove' : 'vydejky');
+
+        closeEditor();
+        renderLists();
+        showToast('Doklad uložen.');
+      });
+
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          renderLists();
+        });
+      });
+
+      // Confirm modal buttons
+      document.getElementById('confirm-cancel').addEventListener('click', () => {
+        document.getElementById('confirm-modal').classList.add('hidden');
+        confirmCallback = null;
+      });
+      document.getElementById('confirm-ok').addEventListener('click', () => {
+        document.getElementById('confirm-modal').classList.add('hidden');
+        if (typeof confirmCallback === 'function') confirmCallback();
+        confirmCallback = null;
+      });
+    }
+
+    // Boot app
+    window.addEventListener('DOMContentLoaded', () => {
+      loadStorage();
+      initEvents();
+      renderLists();
+
+      // Restore unsaved draft automatically
+      if (state.draft) {
+        document.getElementById('draft-indicator').classList.remove('hidden');
+        renderEditor();
+        document.getElementById('editor-section').classList.remove('hidden');
+      }
+    });
+  </script>
+</body>
+</html>
